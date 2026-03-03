@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>英文法 4択クイズマスター（エディタ付き）</title>
+    <style>
+        :root { --primary: #4a90e2; --success: #2ecc71; --danger: #e74c3c; --bg: #f5f7fa; }
+        body { font-family: 'Helvetica Neue', Arial, sans-serif; background-color: var(--bg); margin: 0; padding: 20px; color: #333; }
+        .container { max-width: 800px; margin: 0 auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); }
+        h1, h2 { text-align: center; color: var(--primary); }
+        .menu-grid { display: grid; gap: 15px; margin-top: 20px; }
+        .card { padding: 20px; border: 2px solid #eee; border-radius: 8px; cursor: pointer; transition: 0.3s; text-align: center; font-size: 1.1em; font-weight: bold; }
+        .card:hover { border-color: var(--primary); background: #f0f7ff; }
+        .q-header { display: flex; justify-content: space-between; color: #888; margin-bottom: 10px; border-bottom: 1px solid #eee; padding-bottom: 5px; }
+        .japanese { font-size: 1.1em; margin-bottom: 15px; color: #555; }
+        .english { font-size: 1.4em; margin-bottom: 25px; font-weight: 500; }
+        .options { display: grid; gap: 12px; }
+        .opt-btn { padding: 15px; border: 1px solid #ddd; border-radius: 8px; background: white; cursor: pointer; text-align: left; transition: 0.2s; }
+        .opt-btn:hover:not(:disabled) { background: #f8f9fa; }
+        .correct { background-color: #d4edda !important; color: #155724; border-color: var(--success) !important; }
+        .wrong { background-color: #f8d7da !important; color: #721c24; border-color: var(--danger) !important; }
+        #feedback { margin-top: 20px; padding: 15px; border-radius: 8px; display: none; font-weight: bold; text-align: center; }
+        .btn { padding: 12px 20px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; transition: 0.3s; }
+        .btn-blue { background: var(--primary); color: white; width: 100%; margin-top: 10px; }
+        .btn-gray { background: #6c757d; color: white; flex: 1; }
+        .screen { display: none; }
+        .active { display: block; }
+        
+        /* エディタ用スタイル */
+        .editor-box { background: #f9f9f9; padding: 20px; border-radius: 8px; border: 1px solid #ddd; margin-top: 20px; }
+        .input-group { margin-bottom: 10px; }
+        .input-group label { display: block; font-size: 0.8em; color: #666; margin-bottom: 3px; }
+        input, select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .edit-list { max-height: 200px; overflow-y: auto; border: 1px solid #eee; background: white; padding: 10px; margin-bottom: 15px; }
+        .edit-item { font-size: 0.8em; padding: 5px; border-bottom: 1px solid #eee; cursor: pointer; }
+        .edit-item:hover { background: #f0f0f0; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="home-screen" class="screen active">
+        <h1>英文法クイズ</h1>
+        <div id="unit-menu" class="menu-grid">
+            </div>
+        <button class="btn btn-blue" style="background:#e67e22;" onclick="showScreen('editor-screen')">⚙ 問題を追加・編集する</button>
+    </div>
+
+    <div id="quiz-screen" class="screen">
+        <div class="q-header">
+            <span id="category-name"></span>
+            <span id="progress"></span>
+        </div>
+        <div class="japanese" id="q-jp"></div>
+        <div class="english" id="q-en"></div>
+        <div class="options" id="options-container"></div>
+        <div id="feedback"></div>
+        <div style="display:flex; gap:10px; margin-top:20px;">
+            <button class="btn btn-gray" onclick="showScreen('home-screen')">中断して戻る</button>
+            <button class="btn btn-blue" id="next-btn" onclick="nextQuestion()" style="display:none; margin:0;">次の問題へ</button>
+        </div>
+    </div>
+
+    <div id="result-screen" class="screen" style="text-align:center;">
+        <h2>結果発表</h2>
+        <p id="score-text" style="font-size: 2em; margin: 20px 0;"></p>
+        <button class="btn btn-blue" onclick="showScreen('home-screen')">トップへ戻る</button>
+    </div>
+
+    <div id="editor-screen" class="screen">
+        <h2>問題エディタ</h2>
+        <p style="font-size:0.8em; color:#666;">既存の問題をクリックすると編集できます。新しい問題はそのまま入力して追加してください。</p>
+        
+        <div class="edit-list" id="edit-list"></div>
+
+        <div class="editor-box">
+            <input type="hidden" id="edit-index" value="-1">
+            <div class="grid-2">
+                <div class="input-group"><label>単元（カテゴリ）</label><input type="text" id="ed-cat" placeholder="例：代名詞"></div>
+                <div class="input-group"><label>問題ID/番号</label><input type="text" id="ed-id" placeholder="例：326"></div>
+            </div>
+            <div class="input-group"><label>日本語訳</label><input type="text" id="ed-jp"></div>
+            <div class="input-group"><label>英文（カッコを付ける）</label><input type="text" id="ed-en"></div>
+            <div class="grid-2">
+                <div class="input-group"><label>選択肢1</label><input type="text" id="ed-opt1"></div>
+                <div class="input-group"><label>選択肢2</label><input type="text" id="ed-opt2"></div>
+                <div class="input-group"><label>選択肢3</label><input type="text" id="ed-opt3"></div>
+                <div class="input-group"><label>選択肢4</label><input type="text" id="ed-opt4"></div>
+            </div>
+            <div class="input-group">
+                <label>正解の番号</label>
+                <select id="ed-ans">
+                    <option value="1">1</option><option value="2">2</option>
+                    <option value="3">3</option><option value="4">4</option>
+                </select>
+            </div>
+            <div style="display:flex; gap:10px;">
+                <button class="btn btn-blue" onclick="saveEdit()">データを保存・上書き</button>
+                <button class="btn btn-gray" style="background:#e74c3c; margin-top:10px;" onclick="clearEditor()">リセット</button>
+            </div>
+        </div>
+        <button class="btn btn-gray" style="width:100%; margin-top:10px;" onclick="showScreen('home-screen')">戻る</button>
+    </div>
+</div>
+
+<script>
+// 初期データ
+const defaultData = [
+    { cat: "代名詞", id: "326", jp: "サラがすてきなシャーペンをくれたんだけど，なくしてしまった。", en: "Sara gave me a nice mechanical pencil, but I lost ( ).", opt: ["one", "its", "it", "another"], ans: 3 },
+    { cat: "代名詞", id: "327-1", jp: "シャーペンが壊れた。今日買わないと。", en: "My mechanical pencil is broken. I have to buy ( ) today.", opt: ["one", "ones", "that", "it"], ans: 1 },
+    { cat: "代名詞", id: "327-2", jp: "私は緑茶より紅茶が好きだ。", en: "I prefer black tea to ( ).", opt: ["green one", "green tea", "a green one", "a green"], ans: 2 },
+    { cat: "代名詞", id: "328-1", jp: "私の上着は小さすぎるから，新しいものを買う必要がある。", en: "Since my jacket is too small, I need to buy a new ( ).", opt: ["this", "it", "any", "one"], ans: 4 },
+    { cat: "代名詞", id: "328-2", jp: "電池が切れている。新しいのと交換しないと。", en: "The batteries are dead. I need to replace them with new ( ).", opt: ["ones", "one", "the others", "them"], ans: 1 },
+    { cat: "代名詞", id: "328-3", jp: "新しいジーンズを買ったほうがいいよ。今はいいているのは短すぎる。", en: "You should buy a new pair of jeans. ( ) you're wearing now are too short.", opt: ["The one", "The ones", "It", "Ones"], ans: 2 },
+    { cat: "代名詞", id: "329", jp: "神奈川の人口は大阪の人口よりも多い。", en: "The population of Kanagawa is larger than ( ) of Osaka.", opt: ["it", "that", "others", "those"], ans: 2 },
+    { cat: "代名詞", id: "330-1", jp: "一般的に，アメリカでの給料は日本より高い。", en: "In general, salaries in the US are higher than ( ) in Japan.", opt: ["those", "this", "which", "ones"], ans: 1 },
+    { cat: "代名詞", id: "330-2", jp: "この国の習慣は日本とは大きく異なる。", en: "The customs of this country are very different from ( ) of Japan.", opt: ["them", "this", "those", "they"], ans: 3 },
+    { cat: "代名詞", id: "331", jp: "会議の出席者はその新しい提案に同意した。", en: "( ) present at the meeting agreed to the new proposal.", opt: ["This", "That", "They", "Those"], ans: 4 },
+    { cat: "代名詞", id: "332", jp: "彼らは戦争で亡くなった人々に祈りを捧げた。", en: "They prayed for ( ) died in the war.", opt: ["those who", "who those", "those which", "which those"], ans: 1 },
+    { cat: "代名詞", id: "333", jp: "子どもたちは私たちの未来であり，そのように扱われるべきだ。", en: "Children are our future and should be treated ( ).", opt: ["such", "such as", "and such", "as such"], ans: 4 },
+    { cat: "代名詞", id: "334", jp: "すしや天ぷらのような日本料理を楽しむことができる。", en: "You can enjoy Japanese food ( ) sushi and tempura.", opt: ["such", "so", "such as", "or so"], ans: 3 },
+    { cat: "代名詞", id: "335", jp: "朝，バスがよく遅れるので困っている。", en: "( ) bothers me that the bus is often late in the morning.", opt: ["It", "That", "This", "Which"], ans: 1 },
+    { cat: "代名詞", id: "336-1", jp: "「外見は重要じゃない。」「私はそうは思わない。」", en: "“( ) matter what you look like.” “I don't agree.”", opt: ["You don't", "I don't", "It doesn't", "They don't"], ans: 3 },
+    { cat: "代名詞", id: "336-2", jp: "彼女がどこの出身かは関係ない。", en: "( ) no difference where she is from.", opt: ["It makes", "This makes", "She makes", "They make"], ans: 1 },
+    { cat: "代名詞", id: "337", jp: "この街で雨がこんなに降るのはおかしいと思う。", en: "I find ( ) strange that it rains so much in this city.", opt: ["that", "it", "its", "this"], ans: 2 },
+    { cat: "代名詞", id: "338", jp: "大統領は来月の首脳会談に出席することを明言している。", en: "The President has made ( ) clear that he will attend the summit next month.", opt: ["them", "this", "it", "its"], ans: 3 },
+    { cat: "代名詞", id: "339", jp: "日本では，女性が子育てをするのが当たり前だと思っている人がいまだにいる。", en: "In Japan, some people still ( ) women should raise their children.", opt: ["think it obvious that", "find it difficult that", "consider it necessary that", "take it for granted that"], ans: 4 },
+    { cat: "代名詞", id: "340", jp: "みんなが明日，自分の昼食を持ってくるように取り計らってくれますか。", en: "Could you ( ) that everyone brings their lunch tomorrow?", opt: ["see to it", "make it a rule", "take it for granted", "think it important"], ans: 1 },
+    { cat: "代名詞", id: "341-1", jp: "サラの絵は私のよりずっといい。", en: "Sara's painting is much better than ( ).", opt: ["my", "me", "I", "mine"], ans: 4 },
+    { cat: "代名詞", id: "341-2", jp: "彼の目と彼女の目が合った。", en: "His eyes met ( ).", opt: ["her", "theirs", "them", "hers"], ans: 4 },
+    { cat: "代名詞", id: "342", jp: "彼女のあのバッグはとてもかっこいい。", en: "( ) is very cool.", opt: ["That her bag", "Her that bag", "That bag of hers", "That bag hers"], ans: 3 },
+    { cat: "代名詞", id: "343", jp: "修学旅行は本当に楽しかった。", en: "I really enjoyed ( ) during the school trip.", opt: ["myself", "me", "mine", "I"], ans: 1 },
+    { cat: "代名詞", id: "344", jp: "私はぬれた床で滑ってけがをした。", en: "I slipped on the wet floor and hurt ( ).", opt: ["herself", "himself", "yourself", "myself"], ans: 4 },
+    { cat: "代名詞", id: "345", jp: "私が留守の間，行儀よくしていてほしい。", en: "I expect you to behave ( ) while I'm away.", opt: ["myself", "yourself", "you", "me"], ans: 2 },
+    { cat: "代名詞", id: "346", jp: "座ってくつろいでください。", en: "Sit down and ( ).", opt: ["take care of yourself", "rely on yourself", "make yourself at home", "dress yourself"], ans: 3 },
+    { cat: "代名詞", id: "347", jp: "その少女は独力でそのアプリを作った。", en: "The girl created the app ( ).", opt: ["for myself", "to herself", "by herself", "in itself"], ans: 3 },
+    { cat: "代名詞", id: "348", jp: "これはここだけの話です。", en: "This is ( ).", opt: ["between you and me", "between our", "between you and I", "between you and them"], ans: 1 },
+    { cat: "代名詞", id: "349", jp: "彼は自転車を盗まれた後，怒りで我を忘れた。", en: "He ( ) anger after his bike was stolen.", opt: ["prided himself on", "amused himself with", "devoted himself to", "was beside himself with"], ans: 4 },
+    { cat: "代名詞", id: "350", jp: "その写真を見て，私は思わず笑ってしまった。", en: "The picture made me laugh in spite of ( ).", opt: ["it", "myself", "them", "me"], ans: 2 },
+    { cat: "代名詞", id: "351", jp: "AIは単なるツールであって，それ自体は解決策ではない。", en: "AI is just a tool, not a solution ( ).", opt: ["in themselves", "in itself", "by itself", "by themselves"], ans: 2 },
+    { cat: "代名詞", id: "352", jp: "これはイマイチかも。別のものを見せてもらえますか。", en: "This might not be so good. Could you show me ( )?", opt: ["the others", "any", "others", "another"], ans: 4 },
+    { cat: "代名詞", id: "353", jp: "結果が出るまであと2週間待たなければならない。", en: "I'll have to wait ( ) for the results.", opt: ["two another weeks", "another two weeks", "two weeks another", "another of two weeks"], ans: 2 },
+    { cat: "代名詞", id: "354", jp: "恋愛と結婚は別のものだという人もいる。", en: "Some say romance is one thing, marriage is ( ).", opt: ["another", "others", "the others", "some"], ans: 1 },
+    { cat: "代名詞", id: "355", jp: "パーティーの招待客が次々とやって来た。", en: "The party guests came in ( ).", opt: ["one another", "each other", "one after another", "on the other hand"], ans: 3 },
+    { cat: "代名詞", id: "356", jp: "私は2匹の犬を飼っていて，1匹は茶色，もう1匹は黒だ。", en: "I have two dogs; one is brown, and ( ) is black.", opt: ["some", "the others", "the other", "others"], ans: 3 },
+    { cat: "代名詞", id: "357", jp: "この本はほかの本よりもおもしろそうだ。", en: "This book seems more interesting than ( ).", opt: ["another", "the other", "one", "the others"], ans: 4 },
+    { cat: "代名詞", id: "358", jp: "野菜が好きな人もいるが，嫌いな人もいる。", en: "Some people like vegetables, but ( ) do not.", opt: ["others", "the others", "another", "the other"], ans: 1 },
+    { cat: "代名詞", id: "359", jp: "他人の気持ちを考えることが大切だ。", en: "It is important to consider the feelings of ( ).", opt: ["the others", "others", "all", "another"], ans: 2 },
+    { cat: "代名詞", id: "360", jp: "私の両親は共働きです。", en: "( ) parents work.", opt: ["Both my", "My both", "My both of", "Both my of"], ans: 1 },
+    { cat: "代名詞", id: "361", jp: "あなたたちのどちらかが，これらのバッグを運ぶのを手伝ってくれる？", en: "Can ( ) you help me carry these bags?", opt: ["both of", "each of", "either of", "neither of"], ans: 3 },
+    { cat: "代名詞", id: "362", jp: "どちらの答えも正しくない。", en: "( ) answer is right.", opt: ["Both", "Either", "None of the", "Neither"], ans: 4 },
+    { cat: "代名詞", id: "363", jp: "私たちは誰も中国語がわからない。", en: "( ) us understands Chinese.", opt: ["Each of", "None of", "Neither", "Nobody"], ans: 2 },
+    { cat: "代名詞", id: "364", jp: "私たちはどちらの提案にも同意しません。", en: "We do not agree to ( ) the proposals.", opt: ["either of", "neither of", "none of", "every"], ans: 1 },
+    { cat: "代名詞", id: "365", jp: "それぞれの家には花でいっぱいの庭がある。", en: "( ) house has a garden full of flowers.", opt: ["Each of", "Each", "Either of", "Either"], ans: 2 },
+    { cat: "代名詞", id: "366", jp: "2人の少女がお互いに手を振っている。", en: "Two girls are waving ( ).", opt: ["each other", "themselves", "to each other", "to themselves"], ans: 3 },
+    { cat: "代名詞", id: "367", jp: "長時間労働を減らすために，あらゆる努力がなされなければならない。", en: "( ) must be made to reduce long working hours.", opt: ["Every of effort", "All effort", "Every effort", "Some effort"], ans: 3 },
+    { cat: "代名詞", id: "368", jp: "オリンピックは4年ごとに開かれる。", en: "The Olympic Games take place ( ).", opt: ["every four years", "every four year", "four years every", "four year every"], ans: 1 },
+    { cat: "代名詞", id: "369", jp: "私たちの学校は隔年で多くの留学生を受け入れている。", en: "Our school welcomes many international students ( ) year.", opt: ["every each", "every after", "every two", "every other"], ans: 4 },
+    { cat: "代名詞", id: "370", jp: "それは私たちが議論していることとは何の関係もない。", en: "That has ( ) to do with what we're discussing.", opt: ["something", "nothing", "much", "little"], ans: 2 },
+    { cat: "代名詞", id: "371", jp: "私のコンピューターはどこか調子が悪い。", en: "There is ( ) my computer.", opt: ["something is wrong with", "something", "something wrong", "something wrong with"], ans: 4 },
+    { cat: "代名詞", id: "372", jp: "彼は私の故郷ではちょっとした英雄だ。", en: "He is ( ) hero in my hometown.", opt: ["something of a", "something like a", "something", "somebody of a"], ans: 1 },
+    { cat: "代名詞", id: "373", jp: "ナオミは歌はあまり得意ではないが，友達とカラオケを楽しむ。", en: "Naomi is not ( ) of a singer, but she enjoys karaoke with her friends.", opt: ["many", "much", "something", "anything"], ans: 2 },
+    { cat: "主語と動詞の一致", id: "374", jp: "世界中で難民が急速に増加している。", en: "The number of refugees in the world ( ) increasing rapidly.", opt: ["are", "be", "am", "is"], ans: 4 },
+    { cat: "主語と動詞の一致", id: "375-1", jp: "何人かの生徒が，今週末に公民館でボランティア活動をします。", en: "A number of students ( ) volunteering at the community center this weekend.", opt: ["is", "are", "has been", "was"], ans: 2 },
+    { cat: "主語と動詞の一致", id: "375-2", jp: "とても多くの観光客が史跡を見るために私たちの市を訪れる。", en: "A large number of tourists ( ) our city to see its historical sites.", opt: ["visits", "visit", "visited", "has visited"], ans: 2 },
+    { cat: "主語と動詞の一致", id: "376", jp: "生徒の大半は多くの時間を勉強に費やしている。", en: "Most of the students ( ) a lot of time studying.", opt: ["spends", "spend", "spent", "will spend"], ans: 2 },
+    { cat: "主語と動詞の一致", id: "377", jp: "私のクラスメートの1人が模擬国連部を立ち上げようとしている。", en: "One of my classmates ( ) starting a Model United Nations club.", opt: ["are", "be", "is", "am"], ans: 3 },
+    { cat: "主語と動詞の一致", id: "378", jp: "80%を超える中学生がスマートフォンを持っている。", en: "Over 80% of junior high school students ( ) a smartphone.", opt: ["have", "has", "had", "will have"], ans: 1 },
+    { cat: "主語と動詞の一致", id: "379", jp: "日本の3分の2は森林で覆われている。", en: "Two-thirds of Japan ( ) covered with forest.", opt: ["are", "be", "is", "am"], ans: 3 },
+    { cat: "主語と動詞の一致", id: "380", jp: "どなたか質問やコメントはありますか。", en: "( ) any questions or comments?", opt: ["Does anyone have", "Do anyone have", "Does one have", "Does no one have"], ans: 1 },
+    { cat: "主語と動詞の一致", id: "381", jp: "誰も悪くない。", en: "No one ( ) to blame.", opt: ["is", "are", "be", "am"], ans: 1 },
+    { cat: "主語と動詞の一致", id: "382", jp: "近頃は何でも値段が高い。", en: "Everything ( ) expensive these days.", opt: ["are", "was", "is", "were"], ans: 3 },
+    { cat: "主語と動詞の一致", id: "383", jp: "この国の貧しい人々には，もっと教育の機会が必要だ。", en: "The poor in this country ( ) more educational opportunities.", opt: ["needs", "need", "needed", "have needed"], ans: 2 },
+    { cat: "主語と動詞の一致", id: "384", jp: "数学は私の好きな科目だ。", en: "Mathematics ( ) my favorite subject.", opt: ["are", "is", "be", "am"], ans: 2 },
+    { cat: "主語と動詞の一致", id: "385", jp: "国連は国際情勢において重要な役割を果たしている。", en: "The United Nations ( ) an important role in international affairs.", opt: ["play", "played", "will play", "plays"], ans: 4 },
+    { cat: "主語と動詞の一致", id: "386-1", jp: "友達とトランプをするのは楽しい。", en: "Playing cards with friends ( ) fun.", opt: ["are", "is", "is not", "be"], ans: 2 },
+    { cat: "主語と動詞の一致", id: "386-2", jp: "机の上にある2冊の本は私のものです。", en: "The two books on the desk ( ) mine.", opt: ["is", "are not", "are", "will be"], ans: 3 },
+    { cat: "主語と動詞の一致", id: "387", jp: "ソーシャルメディアには誤った情報がたくさんある。", en: "There ( ) a lot of false information on social media.", opt: ["are", "is", "be", "am"], ans: 2 },
+    { cat: "主語と動詞の一一致", id: "388", jp: "期末テストの準備をするのに3日間は十分ではない。", en: "Three days ( ) not enough time to prepare for the final exam.", opt: ["are", "was", "will be", "is"], ans: 4 },
+    { cat: "主語と動詞の一致", id: "389-1", jp: "助けが必要な人は先生に援助を求めることができる。", en: "Anyone who ( ) help can ask their teacher for assistance.", opt: ["need", "needs", "needed", "has needed"], ans: 2 },
+    { cat: "主語と動詞の一致", id: "389-2", jp: "近年，キャンプを楽しむ人が増えてきた。", en: "The number of people who ( ) camping has increased in recent years.", opt: ["enjoys", "enjoyed", "enjoy", "will enjoy"], ans: 3 },
+    { cat: "否定", id: "390", jp: "彼は返事を待ったが，1つも来なかった。", en: "He waited for a reply, but ( ) came.", opt: ["no", "none", "not", "nobody"], ans: 2 },
+    { cat: "否定", id: "391-1", jp: "私の近所にはコンビニが1つもない。", en: "There are ( ) convenience stores in my neighborhood.", opt: ["not", "none", "any", "no"], ans: 4 },
+    { cat: "否定", id: "391-2", jp: "私の近所にはコンビニが1つもない。", en: "There are not ( ) convenience stores in my neighborhood.", opt: ["many", "no", "all", "any"], ans: 4 },
+    { cat: "否定", id: "392-1", jp: "私たちは2人ともピアノが上手に弾けない。", en: "( ) us can play the piano very well.", opt: ["None of", "Either of", "Any of", "Neither of"], ans: 4 },
+    { cat: "否定", id: "392-2", jp: "「私はホラー映画が好きではありません。」「私も好きではありません。」", en: "“I don't like horror movies.” “( ).”", opt: ["Me neither", "Me too", "Neither me", "Either me"], ans: 1 },
+    { cat: "否定", id: "393", jp: "すべての高卒生が大学に進学するわけではない。", en: "( ) high school graduates go on to college.", opt: ["Not every", "Not all", "Neither", "No"], ans: 2 },
+    { cat: "否定", id: "394", jp: "すべての人が英語を学ぶ必要があるというわけではないと思う。", en: "I ( ) everyone needs to learn English.", opt: ["do not think all people", "think all people", "do not think everyone", "do not think every people"], ans: 1 },
+    { cat: "否定", id: "395", jp: "私たちは質と量の両方に重点を置くことはできない。", en: "We cannot focus on ( ) quality and quantity.", opt: ["either", "neither", "both", "all"], ans: 3 },
+    { cat: "否定", id: "396", jp: "お金がいつも幸せをもたらすとは限らない。", en: "Money ( ) bring happiness.", opt: ["never", "does not always", "hardly", "does not fully"], ans: 2 },
+    { cat: "否定", id: "397", jp: "大都会での生活はわくわくするが，誰にとってもそうとは限らない。", en: "Living in a big city is exciting, but ( ) for everyone.", opt: ["not everything", "not very much", "not completely", "not necessarily"], ans: 4 },
+    { cat: "否定", id: "398", jp: "1年間留学することは簡単ではないと思う。", en: "I ( ) easy to study abroad for a year.", opt: ["do not think it is", "doesn't think it is", "think not it is", "not think it is"], ans: 1 },
+    { cat: "否定", id: "399", jp: "電車には乗客はほとんどいなかった。", en: "There were ( ) passengers on the train.", opt: ["a few", "little", "few", "a little"], ans: 3 },
+    { cat: "否定", id: "400", jp: "プレゼンの準備をする時間がほとんどなかった。", en: "I had ( ) time to prepare for the presentation.", opt: ["a little", "little", "few", "a few"], ans: 2 },
+    { cat: "否定", id: "401", jp: "彼はとても早口で，言っていることがほとんど理解できなかった。", en: "He was talking so fast that I could ( ) understand what he was saying.", opt: ["not any", "seldom", "never", "hardly"], ans: 4 },
+    { cat: "否定", id: "402", jp: "雨のため公園にはほとんど人がいない。", en: "There are ( ) people in the park because of the rain.", opt: ["no", "hardly any", "not many", "scarcely"], ans: 2 },
+    { cat: "否定", id: "403-1", jp: "私の姉は健康的な食生活を維持したいのでファストフードをほとんど食べない。", en: "My sister ( ) eats fast food because she wants to maintain a healthy diet.", opt: ["never", "not always", "seldom", "few"], ans: 3 },
+    { cat: "否定", id: "403-2", jp: "ほとんど学校に遅刻しないのですが，今日は例外でした。", en: "I am ( ) late for school, but today was an exception.", opt: ["rarely", "not", "scarcely", "no longer"], ans: 1 },
+    { cat: "否定", id: "404", jp: "彼女が誕生日に何を欲しがっているのか全然わからない。", en: "I have ( ) what she wants for her birthday.", opt: ["no answer", "no doubt", "no time", "no idea"], ans: 4 },
+    { cat: "否定", id: "405", jp: "スマートフォンがあるので，百科事典はもはや必要ない。", en: "Thanks to smartphones, we ( ) need encyclopedias.", opt: ["don't", "no longer", "no", "hardly"], ans: 2 },
+    { cat: "否定", id: "406", jp: "サッカー部でいちばんうまいのは，他でもない，キャプテンのケンだ。", en: "The best player on the soccer team is ( ) the captain, Ken.", opt: ["only", "anything but", "none other than", "nothing like"], ans: 3 },
+    { cat: "否定", id: "407", jp: "彼は私の自転車をただで直してくれた。", en: "He fixed my bike ( ).", opt: ["nothing", "for free", "with little money", "free from"], ans: 2 },
+    { cat: "否定", id: "408", jp: "すし店では新鮮な魚だけが使われる。", en: "( ) but fresh fish is used in sushi restaurants.", opt: ["Only", "Anything", "Everything", "Nothing"], ans: 4 },
+    { cat: "否定", id: "409", jp: "私の弟はテレビゲームばかりしている。", en: "My brother ( ) video games.", opt: ["does nothing but play", "does nothing but to play", "do nothing but play", "does something but play"], ans: 1 },
+    { cat: "否定", id: "410", jp: "悪天候のため，たちは旅行を中止するしかなかった。", en: "We had ( ) our trip due to bad weather.", opt: ["any choice but to cancel", "no choice but cancel", "nothing but to cancel", "no choice but to cancel"], ans: 4 },
+    { cat: "否定", id: "411", jp: "試験は決して簡単ではなかった。", en: "The exam was ( ) easy.", opt: ["nothing but", "free from", "nothing of", "anything but"], ans: 4 },
+    { cat: "否定", id: "412", jp: "結果は決して満足のいくものではなかった。", en: "The results were ( ) satisfactory.", opt: ["free from", "nothing but", "far from", "seldom"], ans: 3 },
+    { cat: "否定", id: "413", jp: "サラは決して私にうそをつく人ではない。", en: "Sara is ( ) person to lie to me.", opt: ["the right", "the last", "the wrong", "the other"], ans: 2 },
+    { cat: "否定", id: "414", jp: "次の会議の日程は未定です。", en: "The date of the next meeting is ( ) to be determined.", opt: ["already", "not", "remain", "yet"], ans: 4 },
+    { cat: "否定", id: "415", jp: "多くの難題がまだ解決されていない。", en: "Many challenges ( ).", opt: ["remain to be resolved", "yet to be resolved", "remain to resolve", "have yet to resolve"], ans: 1 },
+    { cat: "否定", id: "416-1", jp: "絵を描いている時，私はストレスから解放される。", en: "When I paint, I am ( ) stress.", opt: ["nothing like", "for free", "nothing but", "free of"], ans: 4 },
+    { cat: "否定", id: "416-2", jp: "木曜日は入場無料です。", en: "Admission ( ) on Thursdays.", opt: ["for free", "is yet to charge", "fails to charge", "is free of charge"], ans: 4 },
+    { cat: "否定", id: "417", jp: "今朝は寝坊してバスに乗り損ねた。", en: "I ( ) catch the bus this morning because I overslept.", opt: ["missed", "failed to", "didn't have to", "seldom"], ans: 2 },
+    { cat: "否定", id: "418", jp: "近所の人に会ったら必ずあいさつします。", en: "I ( ) hello to my neighbors when I see them.", opt: ["fail to say", "never fail saying", "never fail to say", "fail never to say"], ans: 3 },
+    { cat: "否定", id: "419", jp: "私は毎晩必ずソーシャルメディアをチェックする。", en: "I check my social media every night ( ).", opt: ["without fail", "for nothing", "never fail", "but fail"], ans: 1 },
+    { cat: "否定", id: "420", jp: "私の家族は映画に行けば必ずポップコーンを買う。", en: "My family never goes to the movies ( ) popcorn.", opt: ["without", "without buying", "fails to buy", "always buy"], ans: 2 },
+    { cat: "否定", id: "421", jp: "試験期間中に生徒がストレスを感じるのはよくあることだ。", en: "It's ( ) for students to feel stressed during exam periods.", opt: ["no unusual", "not common", "quite unusual", "not unusual"], ans: 4 }
+];
+
+// ローカルストレージから読み込み、なければ初期データを使用
+let rawData = JSON.parse(localStorage.getItem('myEnglishQuizData')) || defaultData;
+let quizList = [];
+let currentIdx = 0;
+let score = 0;
+
+// 画面切り替え
+function showScreen(screenId) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById(screenId).classList.add('active');
+    if(screenId === 'home-screen') renderHome();
+    if(screenId === 'editor-screen') renderEditorList();
+}
+
+// ホームの単元ボタン生成
+function renderHome() {
+    const menu = document.getElementById('unit-menu');
+    menu.innerHTML = "";
+    const categories = [...new Set(rawData.map(q => q.cat))];
+    
+    categories.forEach(cat => {
+        const count = rawData.filter(q => q.cat === cat).length;
+        const div = document.createElement('div');
+        div.className = "card";
+        div.innerText = `${cat} (${count}問)`;
+        div.onclick = () => startQuiz(cat);
+        menu.appendChild(div);
+    });
+    
+    const allBtn = document.createElement('div');
+    allBtn.className = "card";
+    allBtn.style.background = "#eee";
+    allBtn.innerText = "すべての問題をランダムに解く";
+    allBtn.onclick = () => startQuiz('すべて');
+    menu.appendChild(allBtn);
+}
+
+// クイズ開始
+function startQuiz(cat) {
+    quizList = (cat === 'すべて') ? [...rawData].sort(() => Math.random() - 0.5) : rawData.filter(q => q.cat === cat);
+    currentIdx = 0; score = 0;
+    showScreen('quiz-screen');
+    showQuestion();
+}
+
+function showQuestion() {
+    const q = quizList[currentIdx];
+    document.getElementById('category-name').innerText = `${q.cat} (Q.${q.id})`;
+    document.getElementById('progress').innerText = `${currentIdx + 1} / ${quizList.length}`;
+    document.getElementById('q-jp').innerText = q.jp;
+    document.getElementById('q-en').innerText = q.en;
+    
+    const container = document.getElementById('options-container');
+    container.innerHTML = "";
+    q.opt.forEach((text, i) => {
+        const btn = document.createElement('button');
+        btn.className = "opt-btn";
+        btn.innerText = `${i + 1}. ${text}`;
+        btn.onclick = () => checkAnswer(i + 1);
+        container.appendChild(btn);
+    });
+    document.getElementById('feedback').style.display = "none";
+    document.getElementById('next-btn').style.display = "none";
+}
+
+function checkAnswer(selected) {
+    const q = quizList[currentIdx];
+    const btns = document.querySelectorAll('.opt-btn');
+    const feedback = document.getElementById('feedback');
+    
+    btns.forEach((btn, i) => {
+        btn.disabled = true;
+        if (i + 1 === q.ans) btn.classList.add('correct');
+        if (i + 1 === selected && selected !== q.ans) btn.classList.add('wrong');
+    });
+
+    feedback.style.display = "block";
+    feedback.innerText = (selected === q.ans) ? "正解です！" : `残念！正解は ${q.ans} です。`;
+    feedback.style.color = (selected === q.ans) ? "var(--success)" : "var(--danger)";
+    if(selected === q.ans) score++;
+    document.getElementById('next-btn').style.display = "inline-block";
+}
+
+function nextQuestion() {
+    currentIdx++;
+    if (currentIdx < quizList.length) showQuestion();
+    else {
+        showScreen('result-screen');
+        document.getElementById('score-text').innerText = `${quizList.length}問中 ${score}問正解！`;
+    }
+}
+
+// --- エディタ機能 ---
+function renderEditorList() {
+    const list = document.getElementById('edit-list');
+    list.innerHTML = "";
+    rawData.forEach((q, index) => {
+        const item = document.createElement('div');
+        item.className = "edit-item";
+        item.innerText = `[${q.cat}] ${q.jp.substring(0,20)}...`;
+        item.onclick = () => fillEditor(index);
+        list.appendChild(item);
+    });
+}
+
+function fillEditor(index) {
+    const q = rawData[index];
+    document.getElementById('edit-index').value = index;
+    document.getElementById('ed-cat').value = q.cat;
+    document.getElementById('ed-id').value = q.id;
+    document.getElementById('ed-jp').value = q.jp;
+    document.getElementById('ed-en').value = q.en;
+    document.getElementById('ed-opt1').value = q.opt[0];
+    document.getElementById('ed-opt2').value = q.opt[1];
+    document.getElementById('ed-opt3').value = q.opt[2];
+    document.getElementById('ed-opt4').value = q.opt[3];
+    document.getElementById('ed-ans').value = q.ans;
+}
+
+function clearEditor() {
+    document.getElementById('edit-index').value = "-1";
+    document.getElementById('ed-cat').value = "";
+    document.getElementById('ed-id').value = "";
+    document.getElementById('ed-jp').value = "";
+    document.getElementById('ed-en').value = "";
+    document.getElementById('ed-opt1').value = "";
+    document.getElementById('ed-opt2').value = "";
+    document.getElementById('ed-opt3').value = "";
+    document.getElementById('ed-opt4').value = "";
+    document.getElementById('ed-ans').value = "1";
+}
+
+function saveEdit() {
+    const index = parseInt(document.getElementById('edit-index').value);
+    const newQ = {
+        cat: document.getElementById('ed-cat').value || "未分類",
+        id: document.getElementById('ed-id').value || "000",
+        jp: document.getElementById('ed-jp').value,
+        en: document.getElementById('ed-en').value,
+        opt: [
+            document.getElementById('ed-opt1').value,
+            document.getElementById('ed-opt2').value,
+            document.getElementById('ed-opt3').value,
+            document.getElementById('ed-opt4').value
+        ],
+        ans: parseInt(document.getElementById('ed-ans').value)
+    };
+
+    if(!newQ.jp || !newQ.en || !newQ.opt[0]) {
+        alert("必須項目が空です");
+        return;
+    }
+
+    if(index === -1) {
+        rawData.push(newQ); // 新規追加
+        alert("新しい問題を追加しました！");
+    } else {
+        rawData[index] = newQ; // 上書き
+        alert("問題を修正しました！");
+    }
+
+    localStorage.setItem('myEnglishQuizData', JSON.stringify(rawData));
+    renderEditorList();
+    clearEditor();
+}
+
+// 初期起動
+renderHome();
+</script>
+</body>
+</html>
